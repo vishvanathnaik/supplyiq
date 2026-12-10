@@ -1,0 +1,57 @@
+# docker compose up --build
+#   1. starts PostgreSQL
+#   2. runs the planning pipeline once (generates synthetic data, forecasts, policies)
+#   3. starts the API (http://localhost:8000/docs) and the UI (http://localhost:8501)
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: supplyiq
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-supplyiq_local_only}
+      POSTGRES_DB: supplyiq
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U supplyiq -d supplyiq"]
+      interval: 5s
+      retries: 10
+
+  pipeline:
+    build: .
+    command: ["python", "-m", "supplyiq.services.pipeline", "--fast"]   # remove --fast for the full model set
+    environment: &appenv
+      DATABASE_URL: postgresql+psycopg2://supplyiq:${POSTGRES_PASSWORD:-supplyiq_local_only}@db:5432/supplyiq
+      RAW_DATA_DIR: /app/data/raw
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+      LOG_LEVEL: INFO
+    volumes:
+      - appdata:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment: *appenv
+    ports: ["8000:8000"]
+    volumes:
+      - appdata:/app/data
+    depends_on:
+      pipeline:
+        condition: service_completed_successfully
+
+  app:
+    build: .
+    environment: *appenv
+    ports: ["8501:8501"]
+    volumes:
+      - appdata:/app/data
+    depends_on:
+      pipeline:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
+  appdata:

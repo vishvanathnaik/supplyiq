@@ -1,0 +1,22 @@
+# secrets
+.env
+.env.*
+!.env.example
+# generated data (reproducible from the seed)
+data/*.db
+data/*.db-journal
+data/raw/
+data/processed/
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+.coverage
+htmlcov/
+# editors / OS
+.DS_Store
+.idea/
+.vscode/
